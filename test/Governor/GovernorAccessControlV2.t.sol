@@ -101,6 +101,34 @@ contract GovernorAccessControlV2Test is EVaultTestBase {
         assertEq(eTST.governorAdmin(), newGovernor);
     }
 
+    function test_evcAsTarget_reverts() public {
+        address selectorRoleHolder = makeAddr("selectorRoleHolder");
+        bytes32 wildCard = governor.WILD_CARD();
+        vm.prank(admin);
+        governor.grantRole(IEVC.call.selector, selectorRoleHolder);
+
+        // the EVC would not authenticate `admin` on a call back to the governor
+        bytes memory data = abi.encodeCall(
+            IEVC.call, (address(governor), admin, 0, abi.encodeCall(governor.grantRole, (wildCard, selectorRoleHolder)))
+        );
+        vm.prank(selectorRoleHolder);
+        vm.expectRevert(GovernorAccessControlV2.TargetContractInvalid.selector);
+        (bool success,) = address(governor).call(abi.encodePacked(data, address(evc)));
+        success;
+
+        // the governor would act on the vault through its own EVC account
+        data = abi.encodeCall(
+            IEVC.call,
+            (address(eTST), address(governor), 0, abi.encodeCall(IGovernance.setGovernorAdmin, (selectorRoleHolder)))
+        );
+        vm.prank(selectorRoleHolder);
+        vm.expectRevert(GovernorAccessControlV2.TargetContractInvalid.selector);
+        (success,) = address(governor).call(abi.encodePacked(data, address(evc)));
+
+        assertFalse(governor.hasRole(wildCard, selectorRoleHolder));
+        assertEq(eTST.governorAdmin(), address(governor));
+    }
+
     function _setGovernorAdminThroughEVC(address signer) internal view returns (bytes memory) {
         return abi.encodeCall(
             IEVC.call, (address(eTST), signer, 0, abi.encodeCall(IGovernance.setGovernorAdmin, (newGovernor)))

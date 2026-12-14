@@ -13,6 +13,9 @@ contract GovernorAccessControlV2 is SelectorAccessControl {
     /// @notice Error thrown when the message data is invalid.
     error MsgDataInvalid();
 
+    /// @notice Error thrown when the target contract is invalid.
+    error TargetContractInvalid();
+
     /// @notice Constructor
     /// @param evc The address of the EVC.
     /// @param admin The address to be granted the DEFAULT_ADMIN_ROLE.
@@ -55,6 +58,8 @@ contract GovernorAccessControlV2 is SelectorAccessControl {
     }
 
     /// @notice Extracts the target contract address from the calldata.
+    /// @dev The EVC is not a valid target. A call forwarded to the EVC could come back to this contract, or reach
+    /// another contract, on behalf of an account that the EVC does not authenticate for this contract.
     /// @return targetContract The address of the target contract
     function _targetContract() internal view virtual returns (address targetContract) {
         if (msg.data.length <= 20) revert MsgDataInvalid();
@@ -62,5 +67,7 @@ contract GovernorAccessControlV2 is SelectorAccessControl {
         assembly {
             targetContract := shr(96, calldataload(sub(calldatasize(), 20)))
         }
+
+        if (targetContract == address(evc)) revert TargetContractInvalid();
     }
 }
