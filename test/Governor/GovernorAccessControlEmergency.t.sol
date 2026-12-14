@@ -285,10 +285,6 @@ contract GovernorAccessControlEmergencyTest is EVaultTestBase {
         (,,, uint48 targetTimestamp,) = eTST.LTVFull(address(eTST2));
         assertEq(targetTimestamp, 1100);
 
-        // and cannot be repeated
-        vm.warp(102);
-        assertFalse(_setLTV(user1, 0, 8000, 0));
-
         // partial emergency cuts are allowed again once the ramp is over
         vm.prank(address(governorAccessControl));
         eTST.setLTV(address(eTST2), 8000, 8000, 0);
@@ -319,6 +315,26 @@ contract GovernorAccessControlEmergencyTest is EVaultTestBase {
         assertTrue(_setLTV(user2, 0, 8000, 0));
         assertEq(eTST.LTVBorrow(address(eTST2)), 0);
         assertEq(eTST.LTVLiquidation(address(eTST2)), 8000);
+    }
+
+    function test_setLTV_repeatedEmergencyCutIsNoOp() public {
+        _setUpLTVRamp(9000);
+
+        vm.warp(101);
+        assertTrue(_setLTV(user1, 0, 8000, 0));
+        (,, uint16 initialLiquidationLTV, uint48 targetTimestamp, uint32 rampDuration) = eTST.LTVFull(address(eTST2));
+
+        // repeating the cut neither reverts nor restarts the ramp
+        vm.warp(500);
+        assertTrue(_setLTV(user1, 0, 8000, 0));
+        (,, uint16 newInitialLiquidationLTV, uint48 newTargetTimestamp, uint32 newRampDuration) =
+            eTST.LTVFull(address(eTST2));
+        assertEq(newInitialLiquidationLTV, initialLiquidationLTV);
+        assertEq(newTargetTimestamp, targetTimestamp);
+        assertEq(newRampDuration, rampDuration);
+
+        // a caller without any role still reverts
+        assertFalse(_setLTV(admin, 0, 8000, 0));
     }
 
     function test_setHookConfig() public {

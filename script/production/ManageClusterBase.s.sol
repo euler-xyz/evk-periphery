@@ -429,6 +429,12 @@ abstract contract ManageClusterBase is BatchBuilder {
 
                     if (borrowLTV == 0) continue;
 
+                    // skip the pairs already queued for the emergency LTV collateral above. repeating the same
+                    // emergency LTV change may revert the whole batch
+                    if (isEmergencyLTVCollateral() && isEmergencyLTVCollateralPair(emergencyVault, vault, collateral)) {
+                        continue;
+                    }
+
                     setLTV(
                         vault,
                         collateral,
@@ -488,6 +494,24 @@ abstract contract ManageClusterBase is BatchBuilder {
         }
 
         executeBatch();
+    }
+
+    function isEmergencyLTVCollateralPair(address emergencyVault, address vault, address collateral)
+        private
+        view
+        returns (bool)
+    {
+        if (!isAddressInArray(cluster.vaults, vault)) return false;
+        if (emergencyVault != address(0)) return collateral == emergencyVault;
+
+        return isAddressInArray(cluster.vaults, collateral) || isAddressInArray(cluster.externalVaults, collateral);
+    }
+
+    function isAddressInArray(address[] storage array, address element) private view returns (bool) {
+        for (uint256 i = 0; i < array.length; ++i) {
+            if (array[i] == element) return true;
+        }
+        return false;
     }
 
     function defineCluster() internal virtual;

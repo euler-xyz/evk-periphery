@@ -45,10 +45,15 @@ contract GovernorAccessControlEmergencyV2 is GovernorAccessControlV2 {
         IGovernance vault = IGovernance(_targetContract());
         (uint16 currentBorrowLTV, uint16 currentLiquidationLTV,, uint48 currentTargetTimestamp,) =
             vault.LTVFull(collateral);
+        bool isEmergencyOnlyCaller = _isEmergencyOnlyCaller(LTV_EMERGENCY_ROLE);
+
+        // nothing to do if the emergency change is already in place. reverting would revert the whole batch
+        if (isEmergencyOnlyCaller && borrowLTV == currentBorrowLTV && liquidationLTV == currentLiquidationLTV) return;
+
         bool isEmergency = borrowLTV < currentBorrowLTV && liquidationLTV == currentLiquidationLTV
             && (borrowLTV == 0 || currentTargetTimestamp <= block.timestamp);
 
-        if (isEmergency && _isEmergencyOnlyCaller(LTV_EMERGENCY_ROLE)) {
+        if (isEmergency && isEmergencyOnlyCaller) {
             // the vault rejects a ramp if the liquidation LTV, which it rounds down, has already reached the target
             bool isRampOver =
                 currentTargetTimestamp <= block.timestamp || vault.LTVLiquidation(collateral) <= liquidationLTV;
