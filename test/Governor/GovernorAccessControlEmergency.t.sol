@@ -245,6 +245,57 @@ contract GovernorAccessControlEmergencyTest is EVaultTestBase {
         vm.revertTo(snapshot);
     }
 
+    function _setLTV(address caller, uint16 borrowLTV, uint16 liquidationLTV, uint32 rampDuration)
+        internal
+        returns (bool success)
+    {
+        vm.prank(caller);
+        (success,) = address(governorAccessControl).call(
+            abi.encodePacked(
+                abi.encodeCall(IGovernance.setLTV, (address(eTST2), borrowLTV, liquidationLTV, rampDuration)),
+                address(eTST)
+            )
+        );
+    }
+
+    function _setUpLTVRamp() internal {
+        vm.warp(100);
+        eTST.setLTV(address(eTST2), 8000, 9000, 0);
+        eTST.setLTV(address(eTST2), 8000, 8000, 1000);
+        eTST.setGovernorAdmin(address(governorAccessControl));
+
+        vm.startPrank(admin);
+        governorAccessControl.grantRole(governorAccessControl.LTV_EMERGENCY_ROLE(), user1);
+        governorAccessControl.grantRole(IGovernance.setLTV.selector, user2);
+        vm.stopPrank();
+    }
+
+    function test_setLTV_emergencyDuringRamp_onlyToZero() public {
+        _setUpLTVRamp();
+
+        // partial emergency cuts cannot be repeated to collapse the ramp
+        vm.warp(101);
+        assertEq(eTST.LTVLiquidation(address(eTST2)), 8999);
+        assertFalse(_setLTV(user1, 7999, 8000, 0));
+
+        // the cut to zero is allowed and preserves the ramp
+        assertTrue(_setLTV(user1, 0, 8000, 0));
+        assertEq(eTST.LTVBorrow(address(eTST2)), 0);
+        assertEq(eTST.LTVLiquidation(address(eTST2)), 8999);
+        (,,, uint48 targetTimestamp,) = eTST.LTVFull(address(eTST2));
+        assertEq(targetTimestamp, 1100);
+
+        // and cannot be repeated
+        vm.warp(102);
+        assertFalse(_setLTV(user1, 0, 8000, 0));
+
+        // partial emergency cuts are allowed again once the ramp is over
+        vm.prank(address(governorAccessControl));
+        eTST.setLTV(address(eTST2), 8000, 8000, 0);
+        vm.warp(1100);
+        assertTrue(_setLTV(user1, 7999, 8000, 0));
+    }
+
     function test_setHookConfig() public {
         eTST.setGovernorAdmin(address(governorAccessControl));
 

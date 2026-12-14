@@ -54,7 +54,7 @@ The governor never validates signatures. The EVC queries an ERC-1271 signer duri
 
 The `GovernorAccessControlEmergencyV2` inherits from `GovernorAccessControlV2` and includes emergency functionality for certain critical operations. This allows authorized users to perform emergency actions without needing the full selector role:
 
-1. Emergency LTV Adjustment: Users with the `LTV_EMERGENCY_ROLE` can lower the borrow LTV without changing the liquidation LTV. As with all changes to borrow LTV, this takes effect immediately. The current ramp state for liquidation LTV (if any) is preserved.
+1. Emergency LTV Adjustment: Users with the `LTV_EMERGENCY_ROLE` can lower the borrow LTV without changing the liquidation LTV. As with all changes to borrow LTV, this takes effect immediately. The current ramp state for liquidation LTV (if any) is preserved. While a liquidation LTV ramp is in progress, the borrow LTV can only be lowered to zero.
 2. Emergency Vault Pausing: Users with the `HOOK_EMERGENCY_ROLE` can disable all operations on the vault.
 3. Emergency Caps Lowering: Users with the `CAPS_EMERGENCY_ROLE` can lower supply and/or borrow caps.
 

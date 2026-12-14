@@ -32,6 +32,9 @@ contract GovernorAccessControlEmergencyV2 is GovernorAccessControlV2 {
     /// @dev Emergency process allows authorized users to lower borrow LTV without changing liquidation LTV. As with all
     /// changes to borrow LTV, this takes effect immediately. The current ramp state for liquidation LTV (if any) is
     /// preserved, overriding passed rampDuration parameter if necessary.
+    /// @dev The vault restarts the ramp from the current liquidation LTV rounded down, so every call during a ramp can
+    /// lower the liquidation LTV by up to 1 bps. For that reason, while the ramp is in progress the emergency process
+    /// only allows to lower the borrow LTV to zero, which cannot be repeated.
     function setLTV(address collateral, uint16 borrowLTV, uint16 liquidationLTV, uint32 rampDuration)
         external
         virtual
@@ -40,7 +43,8 @@ contract GovernorAccessControlEmergencyV2 is GovernorAccessControlV2 {
         IGovernance vault = IGovernance(_targetContract());
         (uint16 currentBorrowLTV, uint16 currentLiquidationLTV,, uint48 currentTargetTimestamp,) =
             vault.LTVFull(collateral);
-        bool isEmergency = borrowLTV < currentBorrowLTV && liquidationLTV == currentLiquidationLTV;
+        bool isEmergency = borrowLTV < currentBorrowLTV && liquidationLTV == currentLiquidationLTV
+            && (borrowLTV == 0 || currentTargetTimestamp <= block.timestamp);
 
         if (isEmergency && hasRole(LTV_EMERGENCY_ROLE, _msgSender())) {
             rampDuration =
