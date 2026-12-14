@@ -70,7 +70,8 @@ contract GovernorAccessControlV2 is SelectorAccessControl {
     /// another contract, on behalf of an account that the EVC does not authenticate for this contract.
     /// @return targetContract The address of the target contract
     function _targetContract() internal view virtual returns (address targetContract) {
-        if (msg.data.length <= 20) revert MsgDataInvalid();
+        // the forwarded calldata must carry a full function selector
+        if (msg.data.length < 24) revert MsgDataInvalid();
 
         assembly {
             targetContract := shr(96, calldataload(sub(calldatasize(), 20)))

@@ -160,6 +160,16 @@ contract GovernorAccessControlV2Test is EVaultTestBase {
         assertEq(router.governor(), newGovernor);
     }
 
+    function test_forwardedCalldataWithoutFullSelector_reverts() public {
+        vm.startPrank(wildcardHolder);
+        for (uint256 i = 0; i < 4; ++i) {
+            vm.expectRevert(GovernorAccessControlV2.MsgDataInvalid.selector);
+            (bool success,) = address(governor).call(abi.encodePacked(new bytes(i), address(eTST)));
+            success;
+        }
+        vm.stopPrank();
+    }
+
     function _setGovernorAdminThroughEVC(address signer) internal view returns (bytes memory) {
         return abi.encodeCall(
             IEVC.call, (address(eTST), signer, 0, abi.encodeCall(IGovernance.setGovernorAdmin, (newGovernor)))
