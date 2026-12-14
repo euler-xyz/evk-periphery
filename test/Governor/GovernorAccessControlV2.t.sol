@@ -8,6 +8,7 @@ import {Errors} from "ethereum-vault-connector/Errors.sol";
 import {EVCUtil} from "ethereum-vault-connector/utils/EVCUtil.sol";
 import {IERC1271} from "ethereum-vault-connector/interfaces/IERC1271.sol";
 import {IGovernance} from "evk/EVault/IEVault.sol";
+import {EulerRouter, Governable} from "euler-price-oracle/EulerRouter.sol";
 import {GovernorAccessControlV2} from "../../src/Governor/GovernorAccessControlV2.sol";
 import {GovernorAccessControlEmergencyV2} from "../../src/Governor/GovernorAccessControlEmergencyV2.sol";
 
@@ -127,6 +128,36 @@ contract GovernorAccessControlV2Test is EVaultTestBase {
 
         assertFalse(governor.hasRole(wildCard, selectorRoleHolder));
         assertEq(eTST.governorAdmin(), address(governor));
+    }
+
+    function test_governanceTransfer_requiresAdminRole() public {
+        EulerRouter router = new EulerRouter(address(evc), address(governor));
+        bytes memory setGovernorAdmin =
+            abi.encodePacked(abi.encodeCall(IGovernance.setGovernorAdmin, (newGovernor)), address(eTST));
+        bytes memory transferGovernance =
+            abi.encodePacked(abi.encodeCall(Governable.transferGovernance, (newGovernor)), address(router));
+
+        vm.startPrank(admin);
+        governor.grantRole(IGovernance.setGovernorAdmin.selector, wildcardHolder);
+        governor.grantRole(Governable.transferGovernance.selector, wildcardHolder);
+        vm.stopPrank();
+
+        vm.startPrank(wildcardHolder);
+        (bool success,) = address(governor).call(setGovernorAdmin);
+        assertFalse(success);
+        (success,) = address(governor).call(transferGovernance);
+        assertFalse(success);
+        vm.stopPrank();
+
+        vm.startPrank(admin);
+        (success,) = address(governor).call(setGovernorAdmin);
+        assertTrue(success);
+        (success,) = address(governor).call(transferGovernance);
+        assertTrue(success);
+        vm.stopPrank();
+
+        assertEq(eTST.governorAdmin(), newGovernor);
+        assertEq(router.governor(), newGovernor);
     }
 
     function _setGovernorAdminThroughEVC(address signer) internal view returns (bytes memory) {
