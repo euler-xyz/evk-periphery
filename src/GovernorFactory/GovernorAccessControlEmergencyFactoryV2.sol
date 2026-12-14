@@ -47,7 +47,8 @@ contract GovernorAccessControlEmergencyFactoryV2 is BaseFactory, IGovernorAccess
     /// @notice Deploys a new governor contracts suite.
     /// @param adminTimelockControllerParams The parameters for the admin timelock controller.
     /// @param wildcardTimelockControllerParams The parameters for the wildcard timelock controller.
-    /// @param governorAccessControlEmergencyGuardians The addresses that will be granted emergency roles
+    /// @param governorAccessControlEmergencyGuardians The addresses that will be granted emergency roles on the
+    /// governor and the canceller role on the wildcard timelock controller
     /// @return adminTimelockController The address of the admin timelock controller.
     /// @return wildcardTimelockController The address of the wildcard timelock controller.
     /// @return governorAccessControlEmergency The address of the governor access control emergency contract.
@@ -111,6 +112,11 @@ contract GovernorAccessControlEmergencyFactoryV2 is BaseFactory, IGovernorAccess
             bytes32 cancellerRole = wildcardTimelockController.CANCELLER_ROLE();
             for (uint256 i = 0; i < wildcardTimelockControllerParams.cancellers.length; ++i) {
                 wildcardTimelockController.grantRole(cancellerRole, wildcardTimelockControllerParams.cancellers[i]);
+            }
+
+            // the guardians must be able to cancel the pending operations that would undo their emergency actions
+            for (uint256 i = 0; i < governorAccessControlEmergencyGuardians.length; ++i) {
+                wildcardTimelockController.grantRole(cancellerRole, governorAccessControlEmergencyGuardians[i]);
             }
 
             bytes32 executorRole = wildcardTimelockController.EXECUTOR_ROLE();

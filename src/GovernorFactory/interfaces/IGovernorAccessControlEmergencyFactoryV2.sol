@@ -24,7 +24,8 @@ interface IGovernorAccessControlEmergencyFactoryV2 is IFactory {
     /// @notice Deploys a new governor contracts suite.
     /// @param adminTimelockControllerParams The parameters for the admin timelock controller.
     /// @param wildcardTimelockControllerParams The parameters for the wildcard timelock controller.
-    /// @param governorAccessControlEmergencyGuardians The addresses that will be granted emergency roles
+    /// @param governorAccessControlEmergencyGuardians The addresses that will be granted emergency roles on the
+    /// governor and the canceller role on the wildcard timelock controller
     /// @return adminTimelockController The address of the admin timelock controller.
     /// @return wildcardTimelockController The address of the wildcard timelock controller.
     /// @return governorAccessControlEmergency The address of the governor access control emergency contract.
