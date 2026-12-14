@@ -187,7 +187,7 @@ contract GovernorAccessControlEmergencyTest is EVaultTestBase {
         // user1 cannot call the function in regular mode
         vm.prank(user1);
         (success,) = address(governorAccessControl).call(
-            abi.encodePacked(abi.encodeCall(IGovernance.setLTV, (address(eTST2), 0, 0, 0)), address(eTST))
+            abi.encodePacked(abi.encodeCall(IGovernance.setLTV, (address(eTST2), 101, 200, 0)), address(eTST))
         );
         assertFalse(success);
 
@@ -230,7 +230,7 @@ contract GovernorAccessControlEmergencyTest is EVaultTestBase {
         // user1 cannot call the function in regular mode
         vm.prank(user1);
         (success,) = address(governorAccessControl).call(
-            abi.encodePacked(abi.encodeCall(IGovernance.setLTV, (address(eTST2), 0, 0, 0)), address(eTST))
+            abi.encodePacked(abi.encodeCall(IGovernance.setLTV, (address(eTST2), 101, 100, 0)), address(eTST))
         );
         assertFalse(success);
 
@@ -335,6 +335,19 @@ contract GovernorAccessControlEmergencyTest is EVaultTestBase {
 
         // a caller without any role still reverts
         assertFalse(_setLTV(admin, 0, 8000, 0));
+    }
+
+    function test_setLTV_emergencyIgnoresPassedLiquidationLTV() public {
+        _setUpLTVRamp(9000);
+        vm.warp(1100);
+
+        // the liquidation LTV is changed before the emergency cut is executed
+        vm.prank(address(governorAccessControl));
+        eTST.setLTV(address(eTST2), 7000, 7900, 0);
+
+        assertTrue(_setLTV(user1, 0, 8000, 0));
+        assertEq(eTST.LTVBorrow(address(eTST2)), 0);
+        assertEq(eTST.LTVLiquidation(address(eTST2)), 7900);
     }
 
     function test_setHookConfig() public {
