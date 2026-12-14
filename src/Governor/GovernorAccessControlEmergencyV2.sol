@@ -35,6 +35,8 @@ contract GovernorAccessControlEmergencyV2 is GovernorAccessControlV2 {
     /// @dev The vault restarts the ramp from the current liquidation LTV rounded down, so every call during a ramp can
     /// lower the liquidation LTV by up to 1 bps. For that reason, while the ramp is in progress the emergency process
     /// only allows to lower the borrow LTV to zero, which cannot be repeated.
+    /// @dev The emergency process only applies to the callers that have neither the wildcard nor the selector role.
+    /// The parameters passed by the callers that have one of these roles are never overridden.
     function setLTV(address collateral, uint16 borrowLTV, uint16 liquidationLTV, uint32 rampDuration)
         external
         virtual
@@ -46,7 +48,7 @@ contract GovernorAccessControlEmergencyV2 is GovernorAccessControlV2 {
         bool isEmergency = borrowLTV < currentBorrowLTV && liquidationLTV == currentLiquidationLTV
             && (borrowLTV == 0 || currentTargetTimestamp <= block.timestamp);
 
-        if (isEmergency && hasRole(LTV_EMERGENCY_ROLE, _msgSender())) {
+        if (isEmergency && _isEmergencyOnlyCaller(LTV_EMERGENCY_ROLE)) {
             // the vault rejects a ramp if the liquidation LTV, which it rounds down, has already reached the target
             bool isRampOver =
                 currentTargetTimestamp <= block.timestamp || vault.LTVLiquidation(collateral) <= liquidationLTV;
@@ -88,5 +90,13 @@ contract GovernorAccessControlEmergencyV2 is GovernorAccessControlV2 {
         }
 
         vault.setCaps(supplyCap, borrowCap);
+    }
+
+    /// @notice Checks whether the caller has the emergency role, but neither the wildcard nor the selector role.
+    /// @param emergencyRole The emergency role to check.
+    /// @return True if the caller can only use the emergency process.
+    function _isEmergencyOnlyCaller(bytes32 emergencyRole) internal view returns (bool) {
+        address sender = _msgSender();
+        return hasRole(emergencyRole, sender) && !hasRole(WILD_CARD, sender) && !hasRole(msg.sig, sender);
     }
 }

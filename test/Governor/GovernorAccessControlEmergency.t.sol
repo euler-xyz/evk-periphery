@@ -308,6 +308,19 @@ contract GovernorAccessControlEmergencyTest is EVaultTestBase {
         assertEq(eTST.LTVLiquidation(address(eTST2)), 8000);
     }
 
+    function test_setLTV_regularRoleTakesPriorityOverEmergencyRole() public {
+        _setUpLTVRamp(9000);
+        vm.startPrank(admin);
+        governorAccessControl.grantRole(governorAccessControl.LTV_EMERGENCY_ROLE(), user2);
+        vm.stopPrank();
+
+        // the passed rampDuration is not overridden, hence the ramp ends immediately
+        vm.warp(101);
+        assertTrue(_setLTV(user2, 0, 8000, 0));
+        assertEq(eTST.LTVBorrow(address(eTST2)), 0);
+        assertEq(eTST.LTVLiquidation(address(eTST2)), 8000);
+    }
+
     function test_setHookConfig() public {
         eTST.setGovernorAdmin(address(governorAccessControl));
 
