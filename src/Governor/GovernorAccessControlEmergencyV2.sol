@@ -47,8 +47,10 @@ contract GovernorAccessControlEmergencyV2 is GovernorAccessControlV2 {
             && (borrowLTV == 0 || currentTargetTimestamp <= block.timestamp);
 
         if (isEmergency && hasRole(LTV_EMERGENCY_ROLE, _msgSender())) {
-            rampDuration =
-                currentTargetTimestamp <= block.timestamp ? 0 : uint32(currentTargetTimestamp - block.timestamp);
+            // the vault rejects a ramp if the liquidation LTV, which it rounds down, has already reached the target
+            bool isRampOver =
+                currentTargetTimestamp <= block.timestamp || vault.LTVLiquidation(collateral) <= liquidationLTV;
+            rampDuration = isRampOver ? 0 : uint32(currentTargetTimestamp - block.timestamp);
         } else {
             _authenticateCaller();
         }

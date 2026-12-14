@@ -258,9 +258,9 @@ contract GovernorAccessControlEmergencyTest is EVaultTestBase {
         );
     }
 
-    function _setUpLTVRamp() internal {
+    function _setUpLTVRamp(uint16 initialLiquidationLTV) internal {
         vm.warp(100);
-        eTST.setLTV(address(eTST2), 8000, 9000, 0);
+        eTST.setLTV(address(eTST2), 8000, initialLiquidationLTV, 0);
         eTST.setLTV(address(eTST2), 8000, 8000, 1000);
         eTST.setGovernorAdmin(address(governorAccessControl));
 
@@ -271,7 +271,7 @@ contract GovernorAccessControlEmergencyTest is EVaultTestBase {
     }
 
     function test_setLTV_emergencyDuringRamp_onlyToZero() public {
-        _setUpLTVRamp();
+        _setUpLTVRamp(9000);
 
         // partial emergency cuts cannot be repeated to collapse the ramp
         vm.warp(101);
@@ -294,6 +294,18 @@ contract GovernorAccessControlEmergencyTest is EVaultTestBase {
         eTST.setLTV(address(eTST2), 8000, 8000, 0);
         vm.warp(1100);
         assertTrue(_setLTV(user1, 7999, 8000, 0));
+    }
+
+    function test_setLTV_emergencyAtTheEndOfRamp() public {
+        _setUpLTVRamp(8100);
+
+        // the liquidation LTV, which is rounded down, reaches the target before the ramp ends
+        vm.warp(1095);
+        assertEq(eTST.LTVLiquidation(address(eTST2)), 8000);
+
+        assertTrue(_setLTV(user1, 0, 8000, 0));
+        assertEq(eTST.LTVBorrow(address(eTST2)), 0);
+        assertEq(eTST.LTVLiquidation(address(eTST2)), 8000);
     }
 
     function test_setHookConfig() public {
