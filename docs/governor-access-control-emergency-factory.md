@@ -59,12 +59,12 @@ For both the admin and wildcard timelock controllers:
 
 - `minDelay`: The minimum time delay before a transaction can be executed (must be at least 1 day)
 - `proposers`: Addresses allowed to propose transactions
-- `cancellers`: Addresses allowed to cancel proposed transactions
+- `cancellers`: Addresses allowed to cancel proposed transactions (see [Pending Timelock Operations](#pending-timelock-operations))
 - `executors`: Addresses allowed to execute transactions after the timelock (pass `address(0)` to keep the executor role open to anyone)
 
 ### Governor Emergency Guardians
 
-- `governorAccessControlEmergencyGuardians`: Addresses that will be granted three emergency roles for rapid response, as defined in the [GovernorAccessControlEmergencyV2](../src/Governor/GovernorAccessControlEmergencyV2.sol) contract.
+- `governorAccessControlEmergencyGuardians`: Addresses that will be granted three emergency roles for rapid response, as defined in the [GovernorAccessControlEmergencyV2](../src/Governor/GovernorAccessControlEmergencyV2.sol) contract. They are also granted the canceller role on the wildcard timelock (see [Pending Timelock Operations](#pending-timelock-operations)).
 
 ## Role Setup
 
@@ -72,7 +72,7 @@ Upon deployment, the factory:
 
 1. Grants `DEFAULT_ADMIN_ROLE` on the governor to the admin timelock
 2. Grants `WILD_CARD` role on the governor to the wildcard timelock
-3. Grants emergency roles (`LTV_EMERGENCY_ROLE`, `HOOK_EMERGENCY_ROLE`, `CAPS_EMERGENCY_ROLE`) to each guardian
+3. Grants emergency roles (`LTV_EMERGENCY_ROLE`, `HOOK_EMERGENCY_ROLE`, `CAPS_EMERGENCY_ROLE`) to each guardian and the canceller role on the wildcard timelock
 4. Configures proposers, executors, and cancellers for both timelocks
 5. Renounces its own admin roles after setup
 
@@ -84,7 +84,18 @@ Emergency guardians receive three distinct powers:
 2. **Emergency Vault Pausing** - Disable all operations on the vault
 3. **Emergency Caps Lowering** - Lower supply and/or borrow caps
 
+Additionally, guardians can cancel the pending operations of the wildcard timelock.
+
 Important note: While emergency actions can be executed rapidly, recovering from emergency states (like unpausing a vault) requires going through the timelock process, so especially pausing the vault should be used carefully.
+
+### Pending Timelock Operations
+
+The governor does not record emergency actions. An operation that was scheduled in the wildcard timelock before an emergency action can still be executed after it and overwrite it, i.e. raise the borrow LTV or the caps back or unpause the vault. If the executor role is open, anyone can execute such an operation once it is ready. Timelock operations do not expire.
+
+For that reason:
+
+1. The factory grants the canceller role on the wildcard timelock to each guardian, in addition to the `cancellers` passed for it. The admin timelock cannot revoke this role. If a guardian were to abuse it, the admin timelock can move the `WILD_CARD` role to a newly deployed timelock.
+2. When responding to an emergency, the pending operations of the wildcard timelock that would undo the emergency action must be cancelled. Cancelling should be carried out in a separate transaction, before the emergency action, because `cancel` reverts if the operation was already executed and would revert the emergency action batched with it.
 
 ## Deployment Process
 

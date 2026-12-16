@@ -367,6 +367,14 @@ contract GovernorAccessControlEmergencyFactoryTests is Test {
         assertTrue(governor.hasRole(governor.LTV_EMERGENCY_ROLE(), user3), "Guardian not set with LTV emergency role");
         assertTrue(governor.hasRole(governor.HOOK_EMERGENCY_ROLE(), user3), "Guardian not set with hook emergency role");
         assertTrue(governor.hasRole(governor.CAPS_EMERGENCY_ROLE(), user3), "Guardian not set with caps emergency role");
+        assertTrue(
+            wildcardTimelock.hasRole(wildcardTimelock.CANCELLER_ROLE(), user3),
+            "Guardian not set with wildcard timelock canceller role"
+        );
+        assertFalse(
+            adminTimelock.hasRole(adminTimelock.CANCELLER_ROLE(), user3),
+            "Guardian set with admin timelock canceller role"
+        );
 
         // Verify factory no longer has admin role
         assertFalse(

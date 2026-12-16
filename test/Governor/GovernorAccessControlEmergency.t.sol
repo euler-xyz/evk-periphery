@@ -187,7 +187,7 @@ contract GovernorAccessControlEmergencyTest is EVaultTestBase {
         // user1 cannot call the function in regular mode
         vm.prank(user1);
         (success,) = address(governorAccessControl).call(
-            abi.encodePacked(abi.encodeCall(IGovernance.setLTV, (address(eTST2), 0, 0, 0)), address(eTST))
+            abi.encodePacked(abi.encodeCall(IGovernance.setLTV, (address(eTST2), 101, 200, 0)), address(eTST))
         );
         assertFalse(success);
 
@@ -230,7 +230,7 @@ contract GovernorAccessControlEmergencyTest is EVaultTestBase {
         // user1 cannot call the function in regular mode
         vm.prank(user1);
         (success,) = address(governorAccessControl).call(
-            abi.encodePacked(abi.encodeCall(IGovernance.setLTV, (address(eTST2), 0, 0, 0)), address(eTST))
+            abi.encodePacked(abi.encodeCall(IGovernance.setLTV, (address(eTST2), 101, 100, 0)), address(eTST))
         );
         assertFalse(success);
 
@@ -243,6 +243,111 @@ contract GovernorAccessControlEmergencyTest is EVaultTestBase {
         assertEq(eTST.LTVBorrow(address(eTST2)), 0);
         assertEq(eTST.LTVLiquidation(address(eTST2)), 0);
         vm.revertTo(snapshot);
+    }
+
+    function _setLTV(address caller, uint16 borrowLTV, uint16 liquidationLTV, uint32 rampDuration)
+        internal
+        returns (bool success)
+    {
+        vm.prank(caller);
+        (success,) = address(governorAccessControl).call(
+            abi.encodePacked(
+                abi.encodeCall(IGovernance.setLTV, (address(eTST2), borrowLTV, liquidationLTV, rampDuration)),
+                address(eTST)
+            )
+        );
+    }
+
+    function _setUpLTVRamp(uint16 initialLiquidationLTV) internal {
+        vm.warp(100);
+        eTST.setLTV(address(eTST2), 8000, initialLiquidationLTV, 0);
+        eTST.setLTV(address(eTST2), 8000, 8000, 1000);
+        eTST.setGovernorAdmin(address(governorAccessControl));
+
+        vm.startPrank(admin);
+        governorAccessControl.grantRole(governorAccessControl.LTV_EMERGENCY_ROLE(), user1);
+        governorAccessControl.grantRole(IGovernance.setLTV.selector, user2);
+        vm.stopPrank();
+    }
+
+    function test_setLTV_emergencyDuringRamp_onlyToZero() public {
+        _setUpLTVRamp(9000);
+
+        // partial emergency cuts cannot be repeated to collapse the ramp
+        vm.warp(101);
+        assertEq(eTST.LTVLiquidation(address(eTST2)), 8999);
+        assertFalse(_setLTV(user1, 7999, 8000, 0));
+
+        // the cut to zero is allowed and preserves the ramp
+        assertTrue(_setLTV(user1, 0, 8000, 0));
+        assertEq(eTST.LTVBorrow(address(eTST2)), 0);
+        assertEq(eTST.LTVLiquidation(address(eTST2)), 8999);
+        (,,, uint48 targetTimestamp,) = eTST.LTVFull(address(eTST2));
+        assertEq(targetTimestamp, 1100);
+
+        // partial emergency cuts are allowed again once the ramp is over
+        vm.prank(address(governorAccessControl));
+        eTST.setLTV(address(eTST2), 8000, 8000, 0);
+        vm.warp(1100);
+        assertTrue(_setLTV(user1, 7999, 8000, 0));
+    }
+
+    function test_setLTV_emergencyAtTheEndOfRamp() public {
+        _setUpLTVRamp(8100);
+
+        // the liquidation LTV, which is rounded down, reaches the target before the ramp ends
+        vm.warp(1095);
+        assertEq(eTST.LTVLiquidation(address(eTST2)), 8000);
+
+        assertTrue(_setLTV(user1, 0, 8000, 0));
+        assertEq(eTST.LTVBorrow(address(eTST2)), 0);
+        assertEq(eTST.LTVLiquidation(address(eTST2)), 8000);
+    }
+
+    function test_setLTV_regularRoleTakesPriorityOverEmergencyRole() public {
+        _setUpLTVRamp(9000);
+        vm.startPrank(admin);
+        governorAccessControl.grantRole(governorAccessControl.LTV_EMERGENCY_ROLE(), user2);
+        vm.stopPrank();
+
+        // the passed rampDuration is not overridden, hence the ramp ends immediately
+        vm.warp(101);
+        assertTrue(_setLTV(user2, 0, 8000, 0));
+        assertEq(eTST.LTVBorrow(address(eTST2)), 0);
+        assertEq(eTST.LTVLiquidation(address(eTST2)), 8000);
+    }
+
+    function test_setLTV_repeatedEmergencyCutIsNoOp() public {
+        _setUpLTVRamp(9000);
+
+        vm.warp(101);
+        assertTrue(_setLTV(user1, 0, 8000, 0));
+        (,, uint16 initialLiquidationLTV, uint48 targetTimestamp, uint32 rampDuration) = eTST.LTVFull(address(eTST2));
+
+        // repeating the cut neither reverts nor restarts the ramp
+        vm.warp(500);
+        assertTrue(_setLTV(user1, 0, 8000, 0));
+        (,, uint16 newInitialLiquidationLTV, uint48 newTargetTimestamp, uint32 newRampDuration) =
+            eTST.LTVFull(address(eTST2));
+        assertEq(newInitialLiquidationLTV, initialLiquidationLTV);
+        assertEq(newTargetTimestamp, targetTimestamp);
+        assertEq(newRampDuration, rampDuration);
+
+        // a caller without any role still reverts
+        assertFalse(_setLTV(admin, 0, 8000, 0));
+    }
+
+    function test_setLTV_emergencyIgnoresPassedLiquidationLTV() public {
+        _setUpLTVRamp(9000);
+        vm.warp(1100);
+
+        // the liquidation LTV is changed before the emergency cut is executed
+        vm.prank(address(governorAccessControl));
+        eTST.setLTV(address(eTST2), 7000, 7900, 0);
+
+        assertTrue(_setLTV(user1, 0, 8000, 0));
+        assertEq(eTST.LTVBorrow(address(eTST2)), 0);
+        assertEq(eTST.LTVLiquidation(address(eTST2)), 7900);
     }
 
     function test_setHookConfig() public {

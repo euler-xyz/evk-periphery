@@ -44,6 +44,8 @@ This contract is designed to be used as a governor for EVK vaults. It extends `S
 
 This contract can be installed as the governor of one or more EVK vaults and allows whitelisted callers to invoke specific functions on target contracts. It uses a fallback function to authenticate the caller and forward the call to the target contract. The address of the target contract is expected to be appended by the caller as trailing calldata and is extracted from it accordingly.
 
+Transferring the governance of a vault (`setGovernorAdmin`) or of an oracle router (`transferGovernance`) away from the governor cannot be undone by the admin. For that reason, these two functions require the `DEFAULT_ADMIN_ROLE` and cannot be called with the `WILD_CARD` role or a function-specific role.
+
 The contract identifies itself through `isGovernorAccessControlV2()`, which returns that function's selector.
 
 The governor never validates signatures. The EVC queries an ERC-1271 signer during `permit` before it sets the permit's execution context, so the EVC-authenticated caller cannot be relied on in that call (see the EVC [security notes](https://github.com/euler-xyz/ethereum-vault-connector/blob/master/docs/security-notes.md)). When the EVC calls `isValidSignature` on the governor, the call reaches the fallback, whose authentication through `EVCUtil` reverts, so the governor cannot authorize an EVC permit.
@@ -52,7 +54,7 @@ The governor never validates signatures. The EVC queries an ERC-1271 signer duri
 
 The `GovernorAccessControlEmergencyV2` inherits from `GovernorAccessControlV2` and includes emergency functionality for certain critical operations. This allows authorized users to perform emergency actions without needing the full selector role:
 
-1. Emergency LTV Adjustment: Users with the `LTV_EMERGENCY_ROLE` can lower the borrow LTV without changing the liquidation LTV. As with all changes to borrow LTV, this takes effect immediately. The current ramp state for liquidation LTV (if any) is preserved.
+1. Emergency LTV Adjustment: Users with the `LTV_EMERGENCY_ROLE` can lower the borrow LTV without changing the liquidation LTV. As with all changes to borrow LTV, this takes effect immediately. The current ramp state for liquidation LTV (if any) is preserved. While a liquidation LTV ramp is in progress, the borrow LTV can only be lowered to zero. The liquidation LTV passed by the caller is ignored.
 2. Emergency Vault Pausing: Users with the `HOOK_EMERGENCY_ROLE` can disable all operations on the vault.
 3. Emergency Caps Lowering: Users with the `CAPS_EMERGENCY_ROLE` can lower supply and/or borrow caps.
 
